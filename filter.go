@@ -16,11 +16,9 @@ type Filter struct {
 
 // drop reports whether the field at key, or the whole value, should be dropped.
 func (f Filter) drop(key string, v value) bool {
-	if isBinary(v) {
-		return true
-	}
 	s, isString := v.(str)
-	if f.Dates && (isTimestampKey(key) || isString && isDateString(string(s))) {
+	_, isDate := v.(date)
+	if f.Dates && (isDate || isTimestampKey(key) || isString && isDateString(string(s))) {
 		return true
 	}
 	if f.State && (isUIStateKey(key) || isString && isUIStateValue(string(s))) {
@@ -32,15 +30,13 @@ func (f Filter) drop(key string, v value) bool {
 	return false
 }
 
-// applyDomains filters each domain's settings while keeping every domain: a
-// domain name is not a setting.
-func (f Filter) applyDomains(v value) value {
-	d, ok := v.(dict)
-	if !ok {
-		return f.apply(v)
-	}
+// applyDict removes the dropped fields of d, and the dropped parts of the rest.
+func (f Filter) applyDict(d dict) dict {
 	out := make(dict, 0, len(d))
 	for _, fld := range d {
+		if f.drop(fld.key, fld.value) {
+			continue
+		}
 		out = append(out, field{key: fld.key, value: f.apply(fld.value)})
 	}
 	return out
@@ -50,14 +46,7 @@ func (f Filter) applyDomains(v value) value {
 func (f Filter) apply(v value) value {
 	switch v := v.(type) {
 	case dict:
-		out := make(dict, 0, len(v))
-		for _, fld := range v {
-			if f.drop(fld.key, fld.value) {
-				continue
-			}
-			out = append(out, field{key: fld.key, value: f.apply(fld.value)})
-		}
-		return out
+		return f.applyDict(v)
 	case array:
 		out := make(array, 0, len(v))
 		for _, elem := range v {
@@ -69,33 +58,6 @@ func (f Filter) apply(v value) value {
 		return out
 	}
 	return v
-}
-
-// isBinary recognises the {length = N, bytes = 0x...} blobs `defaults` prints.
-func isBinary(v value) bool {
-	d, ok := v.(dict)
-	if !ok || len(d) != 2 {
-		return false
-	}
-	for _, fld := range d {
-		switch fld.key {
-		case "length":
-			// 0 and 1 byte blobs arrive as booleans.
-			switch fld.value.(type) {
-			case num, boolean:
-			default:
-				return false
-			}
-		case "bytes":
-			bytes, ok := fld.value.(str)
-			if !ok || !strings.HasPrefix(string(bytes), "0x") {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 var dateLayouts = []string{

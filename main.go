@@ -16,18 +16,22 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error: defaults2nix needs macOS, it reads preferences with the `defaults` command (this is %s).\n", runtime.GOOS)
 		os.Exit(1)
 	}
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, defaultsSource{}))
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, defaultsSource{systemDir: systemPreferencesDir}))
 }
+
+const systemPreferencesDir = "/Library/Preferences"
 
 func run(args []string, stdout, stderr io.Writer, src source) int {
 	fs := flag.NewFlagSet("defaults2nix", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {}
 
-	all := fs.Bool("all", false, "convert every domain that defaults read prints")
+	all := fs.Bool("all", false, "convert every domain")
 	split := fs.Bool("split", false, "write one Nix file per domain")
 	out := fs.String("out", "", "output file, or directory with -split")
 	fs.StringVar(out, "o", "", "same as -out")
+	currentHost := fs.Bool("currentHost", false, "read ByHost preferences for this Mac")
+	system := fs.Bool("system", false, "read system preferences in "+systemPreferencesDir+"; usually needs sudo")
 	filterFlag := fs.String("filter", "", "comma-separated values to drop: dates,state,uuids")
 
 	if err := fs.Parse(args); err != nil {
@@ -36,6 +40,12 @@ func run(args []string, stdout, stderr io.Writer, src source) int {
 			return 0
 		}
 		usage(fs, stderr)
+		return 2
+	}
+
+	sc, err := parseScope(*currentHost, *system)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return 2
 	}
 
@@ -69,56 +79,80 @@ func run(args []string, stdout, stderr io.Writer, src source) int {
 
 	switch {
 	case *split:
-		return writeDomains(*out, src, filter, stderr)
+		return writeDomains(*out, src, sc, filter, stderr)
 	case *all:
-		text, err := src.All()
+		domains, err := convertDomains(src, sc, filter, stderr)
 		if err != nil {
 			return fail(stderr, err)
 		}
-		return output(text, *out, filter, true, stdout, stderr)
+		if len(domains) == 0 {
+			fmt.Fprintln(stderr, "Error: no domain was converted.")
+			return 1
+		}
+		return output(domains.nix(0), *out, stdout, stderr)
 	case fs.NArg() > 0:
-		text, err := src.Read(fs.Arg(0))
+		settings, err := convertDomain(src, sc, fs.Arg(0), filter, stderr)
 		if err != nil {
 			return fail(stderr, err)
 		}
-		return output(text, *out, filter, false, stdout, stderr)
+		return output(settings.nix(0), *out, stdout, stderr)
 	}
 
 	usage(fs, stderr)
 	return 2
 }
 
-// convert renders one `defaults read` document as Nix.
-func convert(text string, f Filter) (string, error) {
-	v, err := parse(text)
+// convertDomain exports one domain and parses and filters its settings. It
+// reports the values it had to drop on stderr.
+func convertDomain(src source, sc scope, domain string, f Filter, stderr io.Writer) (dict, error) {
+	data, err := src.Export(sc, domain)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if f.drop("", v) {
-		v = dict{}
+	settings, dropped, err := parsePlist(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", domain, err)
 	}
-	return f.apply(v).nix(0), nil
+	for _, path := range dropped {
+		fmt.Fprintf(stderr, "Warning: %s: dropped %s: illegal control character\n", domain, path)
+	}
+	return f.applyDict(settings), nil
 }
 
-// convertAll renders the domain map that `-all` reads.
-func convertAll(text string, f Filter) (string, error) {
-	v, err := parse(text)
+// convertDomains converts every domain in scope sc and returns the settings by
+// domain name. It leaves out domains with no settings and reports the domains
+// that failed on stderr.
+func convertDomains(src source, sc scope, f Filter, stderr io.Writer) (dict, error) {
+	names, err := src.Domains(sc)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return f.applyDomains(v).nix(0), nil
+	var domains dict
+	var skipped, failed int
+	for _, name := range names {
+		settings, err := convertDomain(src, sc, name, f, stderr)
+		if err != nil {
+			fmt.Fprintf(stderr, "Warning: %v\n", err)
+			failed++
+			continue
+		}
+		if len(settings) == 0 {
+			skipped++
+			continue
+		}
+		domains = append(domains, field{key: name, value: settings})
+	}
+	if skipped > 0 {
+		fmt.Fprintf(stderr, "Info: skipped %d empty domains.\n", skipped)
+	}
+	if failed > 0 {
+		fmt.Fprintf(stderr, "Warning: %d domains failed to read or parse.\n", failed)
+	}
+	return domains, nil
 }
 
-// output converts text and writes the Nix to out, or to stdout when out is empty.
-func output(text, out string, f Filter, domains bool, stdout, stderr io.Writer) int {
-	render := convert
-	if domains {
-		render = convertAll
-	}
-	nix, err := render(text, f)
-	if err != nil {
-		return fail(stderr, err)
-	}
+// output writes the Nix to out, or to stdout when out is empty.
+func output(nix, out string, stdout, stderr io.Writer) int {
 	if out == "" {
 		fmt.Fprintln(stdout, nix)
 		return 0
@@ -130,7 +164,7 @@ func output(text, out string, f Filter, domains bool, stdout, stderr io.Writer) 
 }
 
 // writeDomains writes one Nix file per domain into dir.
-func writeDomains(dir string, src source, f Filter, stderr io.Writer) int {
+func writeDomains(dir string, src source, sc scope, f Filter, stderr io.Writer) int {
 	if info, err := os.Stat(dir); err == nil && !info.IsDir() {
 		fmt.Fprintf(stderr, "Error: %s is not a directory, -split needs one.\n", dir)
 		return 2
@@ -138,49 +172,29 @@ func writeDomains(dir string, src source, f Filter, stderr io.Writer) int {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fail(stderr, err)
 	}
-	domains, err := src.Domains()
+	domains, err := convertDomains(src, sc, f, stderr)
 	if err != nil {
 		return fail(stderr, err)
 	}
 
 	var written int
-	var skipped, failed, unwritten []string
+	var unwritten []string
 	byFile := map[string]string{}
-	for _, domain := range domains {
-		text, err := src.Read(domain)
-		if err != nil {
-			failed = append(failed, domain)
-			continue
-		}
-		nix, err := convert(text, f)
-		if err != nil {
-			failed = append(failed, domain)
-			continue
-		}
-		if strings.TrimSpace(nix) == "{}" {
-			skipped = append(skipped, domain)
-			continue
-		}
-		name := sanitizeFilename(domain) + ".nix"
+	for _, fld := range domains {
+		name := sanitizeFilename(fld.key) + ".nix"
 		if other, taken := byFile[name]; taken {
-			fmt.Fprintf(stderr, "Warning: %s and %s both write %s; keeping %s.\n", other, domain, name, other)
+			fmt.Fprintf(stderr, "Warning: %s and %s both write %s; keeping %s.\n", other, fld.key, name, other)
 			continue
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(nix+"\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(fld.value.nix(0)+"\n"), 0o644); err != nil {
 			fmt.Fprintf(stderr, "Warning: %v\n", err)
-			unwritten = append(unwritten, domain)
+			unwritten = append(unwritten, fld.key)
 			continue
 		}
-		byFile[name] = domain
+		byFile[name] = fld.key
 		written++
 	}
 
-	if len(skipped) > 0 {
-		fmt.Fprintf(stderr, "Info: skipped %d empty domains.\n", len(skipped))
-	}
-	if len(failed) > 0 {
-		fmt.Fprintf(stderr, "Warning: %d domains failed to read or parse: %s\n", len(failed), strings.Join(failed, ", "))
-	}
 	if len(unwritten) > 0 {
 		fmt.Fprintf(stderr, "Warning: %d domains could not be written: %s\n", len(unwritten), strings.Join(unwritten, ", "))
 	}
@@ -190,6 +204,19 @@ func writeDomains(dir string, src source, f Filter, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stderr, "Wrote %d domains to %s\n", written, dir)
 	return 0
+}
+
+// parseScope turns the -currentHost and -system flags into a scope.
+func parseScope(currentHost, system bool) (scope, error) {
+	switch {
+	case currentHost && system:
+		return userScope, errors.New("-currentHost and -system cannot be combined")
+	case currentHost:
+		return hostScope, nil
+	case system:
+		return systemScope, nil
+	}
+	return userScope, nil
 }
 
 func parseFilter(names string) (Filter, error) {
@@ -210,9 +237,10 @@ func parseFilter(names string) (Filter, error) {
 	return f, nil
 }
 
-// sanitizeFilename turns a domain into a file name.
+// sanitizeFilename turns a domain into a file name. Leading dots go first, so
+// the file is not hidden: the system domain .GlobalPreferences is a real case.
 func sanitizeFilename(domain string) string {
-	name := strings.ReplaceAll(domain, ".", "-")
+	name := strings.ReplaceAll(strings.TrimLeft(domain, "."), ".", "-")
 	name = strings.ReplaceAll(name, " ", "_")
 	return strings.ReplaceAll(name, "/", "_")
 }
@@ -226,9 +254,11 @@ func usage(fs *flag.FlagSet, w io.Writer) {
 	fmt.Fprintln(w, "\nExamples:")
 	fmt.Fprintln(w, "  defaults2nix com.apple.Safari")
 	fmt.Fprintln(w, "  defaults2nix -out safari.nix com.apple.Safari")
-	fmt.Fprintln(w, "  defaults2nix -all -out all.nix")
+	fmt.Fprintln(w, "  defaults2nix -currentHost com.apple.controlcenter")
 	fmt.Fprintln(w, "  defaults2nix -all -filter dates,state,uuids -out clean.nix")
-	fmt.Fprintln(w, "  defaults2nix -split -out ./configs/")
+	fmt.Fprintln(w, "  defaults2nix -split -filter dates,state,uuids -o dump/user")
+	fmt.Fprintln(w, "  defaults2nix -currentHost -split -filter dates,state,uuids -o dump/byhost")
+	fmt.Fprintln(w, "  sudo defaults2nix -system -split -o dump/system")
 }
 
 func fail(stderr io.Writer, err error) int {

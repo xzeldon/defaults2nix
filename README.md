@@ -9,7 +9,7 @@ nix run github:joshryandavis/defaults2nix -- com.apple.dock
 nix profile install github:joshryandavis/defaults2nix
 ```
 
-For system-level settings, run with `sudo`.
+For `-system` settings, run with `sudo`.
 
 ## Usage
 
@@ -17,61 +17,78 @@ For system-level settings, run with `sudo`.
 defaults2nix [flags] [domain]
 ```
 
-Flags must come before the domain.
+Flags must come before the domain. A domain that does not exist gives `{}`, so check
+the name with `defaults domains`.
 
 ```bash
 # One domain, to stdout or a file
 defaults2nix com.apple.Safari
 defaults2nix -out safari.nix com.apple.Safari
 
-# Every domain from `defaults read`
-defaults2nix -all -out all.nix
+# One ByHost domain
+defaults2nix -currentHost com.apple.controlcenter
 
-# One file per domain
-defaults2nix -split -out ./configs/
-
-# Drop dates, UI state and UUIDs
+# Every domain in one file, dropping dates, UI state and UUIDs
 defaults2nix -all -filter dates,state,uuids -out clean.nix
+
+# Full host dump: one file per domain, for each scope
+defaults2nix -split -filter dates,state,uuids -o dump/user
+defaults2nix -currentHost -split -filter dates,state,uuids -o dump/byhost
+sudo defaults2nix -system -split -o dump/system
 ```
 
 `-o` is an alias for `-out`.
 
 | Flag | What it does |
 | --- | --- |
-| `-all` | Convert every domain `defaults read` returns |
+| `-all` | Convert every domain |
 | `-split` | Write one Nix file per domain into `-out` |
 | `-out`, `-o` | Output file, or directory with `-split` |
+| `-currentHost` | Read ByHost preferences for this Mac |
+| `-system` | Read system preferences in `/Library/Preferences`; usually needs `sudo` |
 | `-filter` | Comma-separated values to drop: `dates`, `state`, `uuids` |
 
-`-split` names files after the domain, replacing dots with dashes and spaces with
-underscores: `com.apple.Safari` becomes `com-apple-Safari.nix`.
+`-currentHost` and `-system` work with a domain, `-all` and `-split`, and cannot be
+combined. Without them, the tool reads the current user's preferences.
+
+`-split` names files after the domain: leading dots are removed, other dots become
+dashes and spaces become underscores. `com.apple.Safari` becomes
+`com-apple-Safari.nix`, and `.GlobalPreferences` becomes `GlobalPreferences.nix`.
 
 ## Filters
 
 Filters are heuristics. They aim at values that make a config noisy, and they can
 drop something you wanted, so read the output.
 
-- **dates**: keys whose name mentions a time, plus values in
+- **dates**: every `<date>` value, keys whose name mentions a time, and strings in
   `2026-11-06 14:42:34 +0000`, `2026-11-06T14:42:34Z` or `2026-11-06` form.
 - **state**: window frames, split view geometry, toolbar layout, caches.
 - **uuids**: UUID values and keys, and `_` + 32 hex digit identifiers.
 
-Binary data (`{length = N, bytes = 0x...}`) is always dropped.
+Binary data (`<data>`) is always dropped. So are strings, dates and keys with
+control characters that XML cannot hold; each one is reported as a warning.
 
 ## Input and output
 
-```
-{
-    AutoFillCreditCardData = 1;
-    HomePage = "https://www.apple.com/startpage/";
-    FrequentlyVisitedSites = (
-        {
-            Title = "Example Site";
-            Score = "42.5";
-        },
-        "Simple String Item"
-    );
-}
+The tool reads the XML plist that `defaults export DOMAIN -` prints.
+
+```xml
+<dict>
+    <key>AutoFillCreditCardData</key>
+    <true/>
+    <key>HomePage</key>
+    <string>https://www.apple.com/startpage/</string>
+    <key>FrequentlyVisitedSites</key>
+    <array>
+        <dict>
+            <key>Title</key>
+            <string>Example Site</string>
+            <key>Score</key>
+            <real>42.5</real>
+        </dict>
+        <string>Simple String Item</string>
+    </array>
+</dict>
 ```
 
 ```nix
@@ -88,9 +105,9 @@ Binary data (`{length = N, bytes = 0x...}`) is always dropped.
 }
 ```
 
-`defaults` prints booleans as `1` and `0`, and numbers as plain decimals. A number
-becomes a Nix number; anything that is not a number becomes a string. Keys that
-Nix cannot take bare are quoted.
+Types come from the plist: `<integer>` becomes an int, `<real>` a float that always
+has a dot (`72` becomes `72.0`), `<true/>` and `<false/>` a bool, and `<string>` and
+`<date>` a string. Keys that Nix cannot take bare are quoted.
 
 ## Use it
 
@@ -116,7 +133,5 @@ The flake takes its version from `version.txt`; refresh the inputs with
 
 ## Limitations
 
-`defaults` prints its own text format, and some information is not in it: a string
-`"1"` and a number `1` look the same, and floats like `1.0` arrive as a bare `1`, so
-they become booleans. Non-ASCII text arrives as `\U` escapes and is decoded. Binary
-blobs are dropped, and unusual types may need a look before you use them.
+Binary data (`<data>`) is dropped, because Nix has no type for it. A system domain
+that only root can read fails without `sudo`, and the tool reports it.

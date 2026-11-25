@@ -14,6 +14,7 @@ func TestNix(t *testing.T) {
 		{"real", num("0.1"), "0.1"},
 		{"string", str("hello"), `"hello"`},
 		{"empty string", str(""), `""`},
+		{"date", date("2026-11-06T14:42:34Z"), `"2026-11-06T14:42:34Z"`},
 		{"quote", str(`a"b`), `"a\"b"`},
 		{"backslash", str(`a\b`), `"a\\b"`},
 		{"interpolation", str("a${b}c"), `"a\${b}c"`},
@@ -52,45 +53,6 @@ func TestNix(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := tt.in.nix(0); got != tt.want {
 				t.Errorf("nix() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestScalar(t *testing.T) {
-	tests := []struct {
-		in   string
-		want string
-	}{
-		{"0", "false"},
-		{"1", "true"},
-		{"2", "2"},
-		{"42", "42"},
-		{"007", "7"},
-		{"-42", "-42"},
-		{"9223372036854775807", "9223372036854775807"},
-		{"9223372036854775808", "9223372036854776000.0"},
-		{"-9223372036854775808", "-9223372036854776000.0"},
-		{"5e-324", `"5e-324"`},
-		{"0.5", "0.5"},
-		{"-2.75", "-2.75"},
-		{"1e+20", "100000000000000000000.0"},
-		{"1e-07", "0.0000001"},
-		{"hello", `"hello"`},
-		{"true", `"true"`},
-		{"1.2.3", `"1.2.3"`},
-		{".5", `".5"`},
-		{"+1", `"+1"`},
-		{"NaN", `"NaN"`},
-		{"Inf", `"Inf"`},
-		{"0x10", `"0x10"`},
-		{"", `""`},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.in, func(t *testing.T) {
-			if got := scalar(tt.in).nix(0); got != tt.want {
-				t.Errorf("scalar(%q) = %q, want %q", tt.in, got, tt.want)
 			}
 		})
 	}

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>appswitcher-all-displays</key>
+	<true/>
+	<key>autohide</key>
+	<false/>
+	<key>autohide-delay</key>
+	<real>0.0</real>
+	<key>largesize</key>
+	<real>72</real>
+	<key>magnification</key>
+	<integer>1</integer>
+	<key>mod-count</key>
+	<integer>0</integer>
+	<key>last-analytics-stamp</key>
+	<array>
+		<real>816852378.81965101</real>
+	</array>
+	<key>persistent-apps</key>
+	<array>
+		<dict>
+			<key>GUID</key>
+			<integer>3434515834</integer>
+			<key>tile-data</key>
+			<dict>
+				<key>book</key>
+				<data>
+				Ym9va1ACAAAAAAUQQAAAAAAAAAAAAAAAAAAAAAAAAAAA
+				AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAB
+				AAAEAAAAAwMAAAAAACAGAAAAAQEAAFN5c3RlbQAADAAA
+				</data>
+				<key>bundle-identifier</key>
+				<string>com.example.launcher</string>
+				<key>file-data</key>
+				<dict>
+					<key>_CFURLString</key>
+					<string>file:///Applications/Example.app/</string>
+					<key>_CFURLStringType</key>
+					<integer>15</integer>
+				</dict>
+				<key>file-label</key>
+				<string>café 𝄞</string>
+				<key>file-mod-date</key>
+				<integer>3856829157</integer>
+			</dict>
+			<key>tile-type</key>
+			<string>file-tile</string>
+		</dict>
+	</array>
+	<key>NSWindow Frame Dock</key>
+	<string>0 0 1920 1080 0 0 1920 1080 </string>
+	<key>loc</key>
+	<string>en_GB:GB</string>
+	<key>mru-spaces</key>
+	<false/>
+	<key>UpdateDate</key>
+	<date>2026-11-06T14:42:34Z</date>
+	<key>LastNote</key>
+	<string>2026-11-06 14:42:34 +0000</string>
+	<key>DeviceUUID</key>
+	<string>A8604994-4D31-471E-B7F1-D60AC97A287C</string>
+	<key>escapes</key>
+	<string>a&quot;b\c${HOME}d &amp; &lt;e&gt;</string>
+	<key>f_big</key>
+	<real>1e+20</real>
+	<key>i_big</key>
+	<integer>9223372036854775807</integer>
+	<key>empty-dict</key>
+	<dict/>
+	<key>empty-array</key>
+	<array/>
+</dict>
+</plist>

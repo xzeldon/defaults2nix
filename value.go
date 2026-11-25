@@ -2,12 +2,11 @@ package main
 
 import (
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 )
 
-// value is one parsed `defaults` value that knows how to render itself as Nix.
+// value is one parsed plist value that knows how to render itself as Nix.
 type value interface {
 	nix(indent int) string
 }
@@ -15,6 +14,12 @@ type value interface {
 type str string
 
 func (s str) nix(int) string { return quote(string(s)) }
+
+// date holds the ISO 8601 text of a plist <date>. Nix has no date type, so it
+// renders as a string, but the filter can tell it from a string.
+type date string
+
+func (d date) nix(int) string { return quote(string(d)) }
 
 // num holds an already valid Nix numeric literal.
 type num string
@@ -136,32 +141,6 @@ func plainAttr(key string) bool {
 		}
 	}
 	return key != ""
-}
-
-var decimalLiteral = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$`)
-
-// scalar turns one `defaults` token into a value. `defaults` prints booleans as
-// 1 and 0, numbers as plain decimal, and everything else as a string.
-func scalar(text string) value {
-	switch text {
-	case "1":
-		return boolean(true)
-	case "0":
-		return boolean(false)
-	}
-	if !decimalLiteral.MatchString(text) {
-		return str(text)
-	}
-	// Nix cannot parse -9223372036854775808: it reads the sign as an operator.
-	if i, err := strconv.ParseInt(text, 10, 64); err == nil && i != math.MinInt64 {
-		return num(strconv.FormatInt(i, 10))
-	}
-	f, err := strconv.ParseFloat(text, 64)
-	if err != nil || isSubnormal(f) {
-		// Nix rejects subnormal floats, so the text has to stay a string.
-		return str(text)
-	}
-	return num(nixFloat(f))
 }
 
 func isSubnormal(f float64) bool { return f != 0 && math.Abs(f) < 0x1p-1022 }
