@@ -128,7 +128,11 @@ var (
 	hashedPattern = regexp.MustCompile(`^_[0-9a-fA-F]{32}$`)
 )
 
-func isUUID(s string) bool      { return uuidPattern.FindString(s) == s }
+func isUUID(s string) bool {
+	match := uuidPattern.FindString(s)
+	return match != "" && match == s
+}
+
 func isHashedID(s string) bool  { return hashedPattern.MatchString(s) }
 func isUUIDKey(key string) bool { return uuidPattern.MatchString(key) }
 

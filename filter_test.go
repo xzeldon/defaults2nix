@@ -2,6 +2,14 @@ package main
 
 import "testing"
 
+func TestFilterUUIDsKeepsEmptyStrings(t *testing.T) {
+	in := dict{{"empty", str("")}, {"id", str("A8604994-4D31-471E-B7F1-D60AC97A287C")}}
+	want := "{\n  empty = \"\";\n}"
+	if got := (Filter{UUIDs: true}).apply(in).nix(0); got != want {
+		t.Errorf("apply() = %q, want %q", got, want)
+	}
+}
+
 func TestFilter(t *testing.T) {
 	tests := []struct {
 		name   string
