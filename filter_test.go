@@ -5,8 +5,8 @@ import "testing"
 func TestFilterUUIDsKeepsEmptyStrings(t *testing.T) {
 	in := dict{{"empty", str("")}, {"id", str("A8604994-4D31-471E-B7F1-D60AC97A287C")}}
 	want := "{\n  empty = \"\";\n}"
-	if got := (Filter{UUIDs: true}).apply(in).nix(0); got != want {
-		t.Errorf("apply() = %q, want %q", got, want)
+	if got := (Filter{UUIDs: true}).applyDict(in).nix(0); got != want {
+		t.Errorf("applyDict() = %q, want %q", got, want)
 	}
 }
 
@@ -49,6 +49,8 @@ func TestFilter(t *testing.T) {
 				{"c", str("2026-11-06")},
 				{"d", str("not a date")},
 				{"e", str("2026-08-20T15")},
+				{"f", str("Sat, 21 Feb 2026 21:31:29 GMT")},
+				{"g", str("11/29/2026, 18:17:04.0710")},
 			},
 			"{\n  d = \"not a date\";\n}",
 		},
@@ -59,17 +61,57 @@ func TestFilter(t *testing.T) {
 			"{\n  a = \"1800-01-01\";\n  b = \"2200-01-01\";\n}",
 		},
 		{
-			"dates: keys",
+			"dates: numbers under time keys",
 			Filter{Dates: true},
 			dict{
-				{"UpdateDate", str("x")},
+				{"UpdateDate", num("0")},
 				{"checkedAt", num("1")},
 				{"savedAt", num("2")},
 				{"StartTime", num("3")},
 				{"connected@Display:2", num("4")},
-				{"Category", str("y")},
+				{"LastUpdateCheckTime", num("793949876.5")},
+				{"support_ts", num("1793686561")},
+				{"lastUpdated", num("1793686561")},
+				{"SKTransactionUpdatesLastChecked", num("807357906.7")},
+				{"timerEndInterval", num("796088970.5")},
+				{"starttimestamp", num("1771709476900")},
+				{"latime", num("793747215.4")},
+				{"Category", num("5")},
 			},
-			"{\n  Category = \"y\";\n}",
+			"{\n  Category = 5;\n}",
+		},
+		{
+			"dates: numbers below a time key",
+			Filter{Dates: true},
+			dict{
+				{"osInstalledDates", dict{{"26.6", num("807494024.4")}, {"build", str("25G83")}}},
+				{"recentOpenedTimestamps", array{num("807494024.4"), dict{{"n", num("1")}}}},
+				{"counts", dict{{"n", num("2")}}},
+			},
+			"{\n  osInstalledDates = {\n    build = \"25G83\";\n  };\n  recentOpenedTimestamps = [\n    {}\n  ];\n  counts = {\n    n = 2;\n  };\n}",
+		},
+		{
+			"dates: text under time keys",
+			Filter{Dates: true},
+			dict{
+				{"LastDateProviderSessionToken", str("1793949876")},
+				{"LastDateTriggerIsScheduled", str("4001-01-01T00:00:00Z")},
+				{"UpdateDate", str("x")},
+			},
+			"{\n  UpdateDate = \"x\";\n}",
+		},
+		{
+			"dates: settings whose key holds a time word",
+			Filter{Dates: true},
+			dict{
+				{"update-interval", str("Once per week")},
+				{"SUAutomaticallyUpdate", boolean(false)},
+				{"updateChannel", str("release")},
+				{"timerEnabled", boolean(false)},
+				{"ScreenTimeSyncDisabled", boolean(true)},
+				{"Database.BusyTimeout", num("30")},
+			},
+			"{\n  \"update-interval\" = \"Once per week\";\n  SUAutomaticallyUpdate = false;\n  updateChannel = \"release\";\n  timerEnabled = false;\n  ScreenTimeSyncDisabled = true;\n  \"Database.BusyTimeout\" = 30;\n}",
 		},
 		{
 			"dates: inside arrays",
@@ -86,9 +128,11 @@ func TestFilter(t *testing.T) {
 				{"image window frame", str("y")},
 				{"NSToolbar Configuration Browser", num("1")},
 				{"appCache", num("2")},
+				{"NSTableView Supports v2 Mailbox Usage", boolean(true)},
 				{"normal", num("3")},
+				{"WebKitPreferences.usesPageCache", boolean(true)},
 			},
-			"{\n  normal = 3;\n}",
+			"{\n  normal = 3;\n  \"WebKitPreferences.usesPageCache\" = true;\n}",
 		},
 		{
 			"state: rect values",
