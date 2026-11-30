@@ -62,10 +62,11 @@ drop something you wanted, so read the output.
 
 - **dates**: every `<date>` value; strings in `2026-11-06 14:42:34 +0000`,
   `2026-11-06T14:42:34Z`, `2026-11-06`, `Sat, 21 Feb 2026 21:31:29 GMT` or
-  `11/29/2026, 18:17:04` form; and numbers under a key whose name has a time word,
-  such as `LastUpdateCheckTime` or `support_ts`. A time word must be a whole word of
-  the key: `updateChannel` and `timerEnabled` stay. A bool, or a string that is not
-  a date, always stays.
+  `11/29/2026, 18:17:04` form; and numbers of 100000000 or more (by absolute value)
+  under a key whose name has a time word, such as `LastUpdateCheckTime` or
+  `support_ts`. Smaller numbers are durations or settings and stay: `PollTime = -1`.
+  A time word must be a whole word of the key: `updateChannel` and `timerEnabled`
+  stay. A bool, or a string that is not a date, always stays.
 - **state**: window frames, split view geometry, toolbar layout, caches. A bool
   under a cache key, such as `usesPageCache`, stays.
 - **uuids**: UUID values and keys, and `_` + 32 hex digit identifiers.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -78,6 +79,12 @@ var dateLayouts = []string{
 	"01/02/2006, 15:04:05",
 }
 
+// minTimestamp is the smallest absolute number that counts as a time under a
+// time key. 1e8 seconds after 2001-01-01 (Apple reference date) is 2004, after
+// 1970 is 1973; milliseconds are larger still. Durations and settings such as
+// PollTime = -1 or "last minute of day time range" = 1440 stay below it.
+const minTimestamp = 1e8
+
 // isTime reports whether v is a time, not a setting. timeKey reports that the
 // key of v, or a key above it, names a time. The key alone never makes a bool
 // or a string a time.
@@ -86,17 +93,21 @@ func isTime(v value, timeKey bool) bool {
 	case date:
 		return true
 	case num:
-		return timeKey
+		return timeKey && isTimestamp(string(v))
 	case str:
 		if isDateString(string(v)) {
 			return true
 		}
 		// Epoch seconds as text, or a sentinel date such as 4001-01-01 for "never".
 		_, isDate := parseDate(string(v))
-		_, err := strconv.ParseFloat(string(v), 64)
-		return timeKey && (isDate || err == nil)
+		return timeKey && (isDate || isTimestamp(string(v)))
 	}
 	return false
+}
+
+func isTimestamp(s string) bool {
+	n, err := strconv.ParseFloat(s, 64)
+	return err == nil && math.Abs(n) >= minTimestamp
 }
 
 func isDateString(s string) bool {
